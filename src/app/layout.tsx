@@ -6,8 +6,16 @@ import "./globals.css";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
 
+/** Link previews need the public address. Vercel provides it, so a missing or local setting cannot break them. */
+function siteUrl() {
+  const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (configured?.startsWith("https://")) return configured;
+  const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  return vercelHost ? `https://${vercelHost}` : "http://localhost:3000";
+}
+
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"),
+  metadataBase: new URL(siteUrl()),
   title: { default: "Commonplace | Community Project Sharing", template: "%s | Commonplace" },
   description: "A community library for useful school, programming, and research projects.",
 };
