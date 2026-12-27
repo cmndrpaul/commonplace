@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Copies of this project made by another tool.
+    ".kilo/**",
   ]),
 ]);
 

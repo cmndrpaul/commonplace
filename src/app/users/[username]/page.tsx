@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { ProjectCard } from "@/components/ProjectCard";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { getPublicSupabaseClient } from "@/lib/supabase/server";
 import { getProjects } from "@/lib/projects";
 
 type ProfilePageProps = { params: Promise<{ username: string }> };
@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: ProfilePageProps): Promise<Me
 
 export default async function PublicProfilePage({ params }: ProfilePageProps) {
   const { username } = await params;
-  const supabase = await createServerSupabaseClient();
+  const supabase = getPublicSupabaseClient();
   if (!supabase) notFound();
   const { data: profile } = await supabase.from("profiles").select("id, username, display_name, bio, created_at").eq("username", username.toLowerCase()).maybeSingle();
   if (!profile) notFound();

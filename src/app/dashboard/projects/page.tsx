@@ -3,13 +3,13 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowRight, Plus } from "lucide-react";
 import { deleteProject } from "@/app/projects/actions";
-import { getAuthenticatedContext } from "@/lib/auth";
+import { getViewer } from "@/lib/auth";
 import { ConfirmDeleteButton } from "@/components/ConfirmDeleteButton";
 
 export const metadata: Metadata = { title: "My projects" };
 
 export default async function MyProjectsPage() {
-  const { supabase, user } = await getAuthenticatedContext();
+  const { supabase, user } = await getViewer();
   if (!user) redirect("/auth/login");
   const { data: projects } = await supabase!.from("projects").select("id, title, category, status, created_at").eq("user_id", user.id).order("created_at", { ascending: false });
 

@@ -265,6 +265,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .loading-page { animation: loading-appear .12s ease-out; }
 .skeleton { position: relative; overflow: hidden; border-radius: 5px; background: #e9efeb; }
 .skeleton::after { position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, #ffffffa8, transparent); content: ""; animation: skeleton-shimmer 1.25s ease-in-out infinite; }
+.skeleton-card { height: 310px; }
 .skeleton-back { width: 120px; height: 16px; margin-bottom: 28px; }
 .loading-heading { margin-bottom: 24px; }
 .skeleton-tag { width: 110px; height: 23px; margin-bottom: 13px; }

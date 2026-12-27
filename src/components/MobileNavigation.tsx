@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Form from "next/form";
 import Link from "next/link";
 import { signOut } from "@/app/auth/actions";
 import { Search } from "lucide-react";
@@ -48,11 +49,11 @@ export function MobileNavigation({ isLoggedIn }: { isLoggedIn: boolean }) {
           {isLoggedIn ? <Link href="/projects/new" onClick={closeMenu}>Create project</Link> : <Link className="mobile-nav-join" href="/auth/register" onClick={closeMenu}>Join the Community</Link>}
           {isLoggedIn && <form action={signOut}><button className="mobile-nav-link" type="submit">Log out</button></form>}
         </div>
-        <form action="/explore" className="mobile-menu-search">
+        <Form action="/explore" className="mobile-menu-search" onSubmit={closeMenu}>
           <Search size={16} aria-hidden="true" />
           <label className="visually-hidden" htmlFor="mobile-nav-search">Search projects</label>
           <input id="mobile-nav-search" name="q" placeholder="Search projects" />
-        </form>
+        </Form>
       </nav>
     </div>
   );

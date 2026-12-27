@@ -9,7 +9,7 @@ export function ProjectCard({ project }: { project: ProjectSummary }) {
   return (
     <article className="project-card">
       <Link className="project-image" href={`/projects/${project.id}`} aria-label={`View ${project.title}`}>
-        {project.thumbnailUrl ? <Image src={project.thumbnailUrl} alt="" fill sizes="(max-width: 700px) 100vw, (max-width: 1100px) 50vw, 33vw" unoptimized /> : <span className="project-image-placeholder"><FolderKanban size={30} aria-hidden="true" /></span>}
+        {project.thumbnailUrl ? <Image src={project.thumbnailUrl} alt="" fill sizes="(max-width: 700px) 100vw, (max-width: 1100px) 50vw, 33vw" /> : <span className="project-image-placeholder"><FolderKanban size={30} aria-hidden="true" /></span>}
         <span className="project-category">{project.category}</span><ArrowUpRight className="project-open" size={18} aria-hidden="true" />
       </Link>
       <div className="project-card-content">

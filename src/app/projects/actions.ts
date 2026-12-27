@@ -1,9 +1,10 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { PROJECT_CATEGORIES, type ProjectCategory } from "@/lib/projects/constants";
 import { getAuthenticatedContext } from "@/lib/auth";
+import { PROJECTS_TAG } from "@/lib/projects";
 
 export type ProjectActionResult = { error?: string; projectId?: string };
 
@@ -24,13 +25,13 @@ function readProjectFields(formData: FormData) {
 }
 
 async function pathsBelongToUser(paths: Array<string | null>, userId: string, supabase: NonNullable<Awaited<ReturnType<typeof getAuthenticatedContext>>["supabase"]>) {
-  for (const path of paths.filter((value): value is string => Boolean(value))) {
+  const results = await Promise.all(paths.filter((value): value is string => Boolean(value)).map(async (path) => {
     const [ownerId, filename, extra] = path.split("/");
-    if (ownerId !== userId || !filename || extra) return false;
+    if (ownerId !== userId || !filename || extra !== undefined) return false;
     const { data, error } = await supabase.storage.from("project-assets").list(userId, { search: filename, limit: 100 });
-    if (error || !data?.some((item) => item.name === filename)) return false;
-  }
-  return true;
+    return !error && Boolean(data?.some((item) => item.name === filename));
+  }));
+  return results.every(Boolean);
 }
 
 export async function createProject(formData: FormData): Promise<ProjectActionResult> {
@@ -51,6 +52,7 @@ export async function createProject(formData: FormData): Promise<ProjectActionRe
     thumbnail_path: fields.thumbnailPath,
   }).select("id").single();
   if (error || !data) return { error: "The project could not be saved. Check your connection and try again." };
+  updateTag(PROJECTS_TAG);
   revalidatePath("/");
   revalidatePath("/explore");
   revalidatePath("/dashboard");
@@ -62,9 +64,10 @@ export async function updateProject(projectId: string, formData: FormData): Prom
   if ("error" in fields) return fields;
   const { supabase, user } = await getAuthenticatedContext();
   if (!supabase || !user) return { error: "Sign in before editing a project." };
-  if (!await pathsBelongToUser([fields.filePath, fields.thumbnailPath], user.id, supabase)) return { error: "The selected file could not be verified." };
   const { data: previous } = await supabase.from("projects").select("file_path, thumbnail_path").eq("id", projectId).eq("user_id", user.id).maybeSingle();
   if (!previous) return { error: "The project could not be updated. It may no longer be available." };
+  const changedPaths = [fields.filePath !== previous.file_path ? fields.filePath : null, fields.thumbnailPath !== previous.thumbnail_path ? fields.thumbnailPath : null];
+  if (!await pathsBelongToUser(changedPaths, user.id, supabase)) return { error: "The selected file could not be verified." };
 
   const { data, error } = await supabase.from("projects").update({
     title: fields.title,
@@ -78,6 +81,7 @@ export async function updateProject(projectId: string, formData: FormData): Prom
   if (error || !data) return { error: "The project could not be updated. It may no longer be available." };
   const replacedPaths = [previous.file_path !== fields.filePath ? previous.file_path : null, previous.thumbnail_path !== fields.thumbnailPath ? previous.thumbnail_path : null].filter((path): path is string => Boolean(path));
   if (replacedPaths.length) await supabase.storage.from("project-assets").remove(replacedPaths);
+  updateTag(PROJECTS_TAG);
   revalidatePath("/");
   revalidatePath("/explore");
   revalidatePath(`/projects/${projectId}`);
@@ -94,6 +98,7 @@ export async function deleteProject(projectId: string) {
   if (error) redirect(`/projects/${projectId}?error=delete`);
   const assetPaths = [project.file_path, project.thumbnail_path].filter((path): path is string => Boolean(path));
   if (assetPaths.length) await supabase.storage.from("project-assets").remove(assetPaths);
+  updateTag(PROJECTS_TAG);
   revalidatePath("/");
   revalidatePath("/explore");
   revalidatePath("/dashboard");
@@ -103,18 +108,16 @@ export async function deleteProject(projectId: string) {
 export async function toggleLike(projectId: string) {
   const { supabase, user } = await getAuthenticatedContext();
   if (!supabase || !user) redirect("/auth/login");
-  const { data: existing } = await supabase.from("likes").select("id").eq("project_id", projectId).eq("user_id", user.id).maybeSingle();
-  if (existing) await supabase.from("likes").delete().eq("id", existing.id).eq("user_id", user.id);
-  else await supabase.from("likes").insert({ project_id: projectId, user_id: user.id });
+  const { data: removed, error } = await supabase.from("likes").delete().eq("project_id", projectId).eq("user_id", user.id).select("id");
+  if (!error && !removed.length) await supabase.from("likes").insert({ project_id: projectId, user_id: user.id });
   revalidatePath(`/projects/${projectId}`);
 }
 
 export async function toggleBookmark(projectId: string) {
   const { supabase, user } = await getAuthenticatedContext();
   if (!supabase || !user) redirect("/auth/login");
-  const { data: existing } = await supabase.from("bookmarks").select("id").eq("project_id", projectId).eq("user_id", user.id).maybeSingle();
-  if (existing) await supabase.from("bookmarks").delete().eq("id", existing.id).eq("user_id", user.id);
-  else await supabase.from("bookmarks").insert({ project_id: projectId, user_id: user.id });
+  const { data: removed, error } = await supabase.from("bookmarks").delete().eq("project_id", projectId).eq("user_id", user.id).select("id");
+  if (!error && !removed.length) await supabase.from("bookmarks").insert({ project_id: projectId, user_id: user.id });
   revalidatePath(`/projects/${projectId}`);
   revalidatePath("/dashboard/bookmarks");
 }

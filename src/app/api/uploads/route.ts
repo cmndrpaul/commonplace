@@ -32,21 +32,29 @@ function isRateLimited(key: string) {
     uploadRateLimit.set(key, timestamps);
     return true;
   }
+  // Forget idle users so the map cannot grow forever.
+  if (uploadRateLimit.size > 1000) for (const [id, times] of uploadRateLimit) if (now - times[times.length - 1] >= windowMs) uploadRateLimit.delete(id);
   timestamps.push(now);
   uploadRateLimit.set(key, timestamps);
   return false;
 }
+
+function isSameOrigin(request: NextRequest) {
+  return request.headers.get("origin") === request.nextUrl.origin;
+}
+
 function safeFilename(name: string) {
   return name.normalize("NFKD").replace(/[^a-zA-Z0-9._-]/g, "-").replace(/-+/g, "-").slice(-100) || "upload";
 }
 
 export async function POST(request: NextRequest) {
-  const origin = request.headers.get("origin");
-  if (!origin || origin !== request.nextUrl.origin) return NextResponse.json({ error: "Upload request origin was not accepted." }, { status: 403 });
+  if (!isSameOrigin(request)) return NextResponse.json({ error: "Upload request origin was not accepted." }, { status: 403 });
   const contentLength = Number(request.headers.get("content-length"));
   if (!Number.isFinite(contentLength) || contentLength <= 0 || contentLength > 5_500_000) return NextResponse.json({ error: "The upload request is too large." }, { status: 413 });
   const { supabase, user } = await getAuthenticatedContext();
   if (!supabase || !user) return NextResponse.json({ error: "Sign in to upload a project file." }, { status: 401 });
+
+  if (isRateLimited(user.id)) return NextResponse.json({ error: "Too many uploads. Try again later." }, { status: 429 });
 
   let formData: FormData;
   try {
@@ -56,7 +64,6 @@ export async function POST(request: NextRequest) {
   }
   const file = formData.get("file");
   const kind = formData.get("kind");
-  if (isRateLimited(user.id)) return NextResponse.json({ error: "Too many uploads. Try again later." }, { status: 429 });
   if (!(file instanceof File) || (kind !== "project" && kind !== "thumbnail")) return NextResponse.json({ error: "Choose a valid file." }, { status: 400 });
 
   const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
@@ -73,4 +80,18 @@ export async function POST(request: NextRequest) {
   const { error } = await supabase.storage.from("project-assets").upload(path, bytes, { contentType: allowedTypes[extension], upsert: false });
   if (error) return NextResponse.json({ error: "The file could not be stored. Check Supabase Storage setup and try again." }, { status: 400 });
   return NextResponse.json({ path }, { status: 201 });
+}
+
+/** Removes files uploaded for a submission that was not saved. */
+export async function DELETE(request: NextRequest) {
+  if (!isSameOrigin(request)) return NextResponse.json({ error: "Request origin was not accepted." }, { status: 403 });
+  const { supabase, user } = await getAuthenticatedContext();
+  if (!supabase || !user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
+  const body = await request.json().catch(() => null) as { paths?: unknown } | null;
+  const paths = Array.isArray(body?.paths) ? body.paths : [];
+  if (!paths.length || paths.length > 2 || !paths.every((path): path is string => typeof path === "string" && path.startsWith(`${user.id}/`) && path.split("/").length === 2)) {
+    return NextResponse.json({ error: "Choose valid files." }, { status: 400 });
+  }
+  const { error } = await supabase.storage.from("project-assets").remove(paths);
+  return error ? NextResponse.json({ error: "The files could not be removed." }, { status: 400 }) : new NextResponse(null, { status: 204 });
 }

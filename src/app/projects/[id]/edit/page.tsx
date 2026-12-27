@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ProjectForm, type EditableProject } from "@/components/ProjectForm";
-import { getAuthenticatedContext } from "@/lib/auth";
+import { getViewer } from "@/lib/auth";
 import { getSupabasePublicConfig } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Edit project" };
 
 export default async function EditProjectPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { supabase, user } = await getAuthenticatedContext();
+  const { supabase, user } = await getViewer();
   if (!user || !supabase) redirect("/auth/login");
   const { data } = await supabase.from("projects").select("id, title, description, category, status, project_url, file_path, thumbnail_path").eq("id", id).eq("user_id", user.id).maybeSingle();
   if (!data) notFound();

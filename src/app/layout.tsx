@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist } from "next/font/google";
 import { SiteHeader } from "@/components/SiteHeader";
+import { getViewer } from "@/lib/auth";
 import "./globals.css";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
@@ -11,11 +12,12 @@ export const metadata: Metadata = {
   description: "A community library for useful school, programming, and research projects.",
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const { user } = await getViewer();
   return (
     <html lang="en" className={geist.variable} data-scroll-behavior="smooth">
       <body>
-        <SiteHeader />
+        <SiteHeader isLoggedIn={Boolean(user)} />
         <main>{children}</main>
         <footer className="site-footer"><div className="page-width footer-inner"><span className="footer-brand">Commonplace<span className="brand-period">.</span></span><span>A shared library for community-made work.</span><span>Learn openly. Build thoughtfully.</span></div></footer>
       </body>

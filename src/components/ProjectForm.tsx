@@ -2,7 +2,6 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { createProject, updateProject, type ProjectActionResult } from "@/app/projects/actions";
 import { PROJECT_CATEGORIES } from "@/lib/projects/constants";
 
@@ -56,14 +55,8 @@ export function ProjectForm({ project, configured }: { project?: EditableProject
     setPending(true);
     const uploadedPaths: string[] = [];
     let saved = false;
-    const storageClient = createSupabaseBrowserClient();
 
     try {
-      const supabase = storageClient;
-      if (!supabase) { setError("Supabase is not configured."); return; }
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) { setError("Your session has expired. Sign in again to continue."); return; }
-
       const formData = new FormData(form);
       const fileInput = form.elements.namedItem("projectFile") as HTMLInputElement | null;
       const thumbnailInput = form.elements.namedItem("thumbnail") as HTMLInputElement | null;
@@ -74,14 +67,21 @@ export function ProjectForm({ project, configured }: { project?: EditableProject
 
       if (projectFile) {
         if (!fileIsAllowed(projectFile, projectFiles, 4 * 1024 * 1024)) { setError("Choose a PDF, ZIP, DOCX, PPTX, PNG, or JPG file no larger than 4 MB."); return; }
-        filePath = await uploadProjectAsset(projectFile, "project");
-        uploadedPaths.push(filePath);
       }
       if (thumbnail) {
         if (!fileIsAllowed(thumbnail, { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" }, 5 * 1024 * 1024)) { setError("Choose a PNG or JPG thumbnail no larger than 5 MB."); return; }
-        thumbnailPath = await uploadProjectAsset(thumbnail, "thumbnail");
-        uploadedPaths.push(thumbnailPath);
       }
+
+      // Settle both uploads before continuing so that a failure can clean up the other file.
+      const track = async (file: File, kind: "project" | "thumbnail") => {
+        const path = await uploadProjectAsset(file, kind);
+        uploadedPaths.push(path);
+        return path;
+      };
+      const uploads = await Promise.allSettled([projectFile ? track(projectFile, "project") : filePath, thumbnail ? track(thumbnail, "thumbnail") : thumbnailPath]);
+      const failed = uploads.find((upload) => upload.status === "rejected");
+      if (failed) { setError(failed.reason instanceof Error ? failed.reason.message : "The upload failed."); return; }
+      [filePath, thumbnailPath] = uploads.map((upload) => upload.status === "fulfilled" ? upload.value : "");
 
       formData.set("filePath", filePath);
       formData.set("thumbnailPath", thumbnailPath);
@@ -91,7 +91,7 @@ export function ProjectForm({ project, configured }: { project?: EditableProject
     } catch {
       setError("Something went wrong while saving. Your project was not confirmed as saved; please try again.");
     } finally {
-      if (!saved && uploadedPaths.length) await storageClient?.storage.from("project-assets").remove(uploadedPaths);
+      if (!saved && uploadedPaths.length) await fetch("/api/uploads", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paths: uploadedPaths }) }).catch(() => undefined);
       setPending(false);
     }
   }
@@ -104,7 +104,7 @@ export function ProjectForm({ project, configured }: { project?: EditableProject
       <label className="field-label" htmlFor="projectUrl">Project link <span className="optional-label">Optional</span><input className="form-control" id="projectUrl" name="projectUrl" type="url" maxLength={2048} placeholder="https://" defaultValue={project?.project_url ?? ""} /></label>
     </div>
     <div className="form-grid-two">
-      <label className="field-label" htmlFor="projectFile">Project file <span className="optional-label">Optional · max 20 MB</span><input className="form-control file-control" id="projectFile" name="projectFile" type="file" accept=".pdf,.zip,.docx,.pptx,.png,.jpg,.jpeg" /><span className="field-help">{project?.file_path ? "A file is already attached; choose a replacement or leave blank." : "PDF, ZIP, DOCX, PPTX, PNG, or JPG."}</span></label>
+      <label className="field-label" htmlFor="projectFile">Project file <span className="optional-label">Optional · max 4 MB</span><input className="form-control file-control" id="projectFile" name="projectFile" type="file" accept=".pdf,.zip,.docx,.pptx,.png,.jpg,.jpeg" /><span className="field-help">{project?.file_path ? "A file is already attached; choose a replacement or leave blank." : "PDF, ZIP, DOCX, PPTX, PNG, or JPG."}</span></label>
       <label className="field-label" htmlFor="thumbnail">Thumbnail <span className="optional-label">Optional · max 5 MB</span><input className="form-control file-control" id="thumbnail" name="thumbnail" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" /><span className="field-help">PNG or JPG image.</span></label>
     </div>
     <label className="field-label" htmlFor="status">Visibility<select className="form-control" id="status" name="status" defaultValue={project?.status ?? "published"}><option value="published">Publish project</option><option value="draft">Save as draft</option></select><span className="field-help">Drafts are only visible to you.</span></label>

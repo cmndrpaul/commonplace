@@ -2,19 +2,20 @@
 
 import { redirect } from "next/navigation";
 import type { AuthFormState } from "@/app/auth/types";
+import { safeInternalPath } from "@/lib/safe-path";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export async function signIn(_previousState: AuthFormState, formData: FormData): Promise<AuthFormState> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
-  const requestedPath = String(formData.get("next") ?? "");
+  const requestedPath = safeInternalPath(formData.get("next"));
   if (!email || !password || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Enter a valid email and password." };
 
   const supabase = await createServerSupabaseClient();
   if (!supabase) return { error: "Sign-in is unavailable until the Supabase environment is configured." };
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) return { error: "We could not sign you in with those details. Check them and try again." };
-  redirect(requestedPath.startsWith("/") && !requestedPath.startsWith("//") ? requestedPath : "/dashboard");
+  redirect(requestedPath || "/dashboard");
 }
 
 export async function signUp(_previousState: AuthFormState, formData: FormData): Promise<AuthFormState> {

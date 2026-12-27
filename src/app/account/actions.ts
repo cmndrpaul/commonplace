@@ -1,8 +1,9 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { getAuthenticatedContext } from "@/lib/auth";
+import { PROJECTS_TAG } from "@/lib/projects";
 
 export async function updateProfile(formData: FormData) {
   const displayName = String(formData.get("displayName") ?? "").trim();
@@ -14,6 +15,7 @@ export async function updateProfile(formData: FormData) {
   const { error } = await supabase.from("profiles").update({ display_name: displayName, username, bio }).eq("id", user.id);
   if (error) redirect("/account?error=save");
   await supabase.auth.updateUser({ data: { ...user.user_metadata, display_name: displayName, username } });
+  updateTag(PROJECTS_TAG); // Project cards show the author name.
   revalidatePath("/account");
   revalidatePath("/dashboard");
   revalidatePath(`/users/${username}`);

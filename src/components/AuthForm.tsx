@@ -17,7 +17,7 @@ export function AuthForm({ mode, registered = false, next = "" }: { mode: "login
       </div>
       {registered && <p className="form-notice" role="status">Account created. Check your email if confirmation is enabled, then sign in.</p>}
       <form action={action} className="form-stack">
-        {!isRegister && <input type="hidden" name="next" value={next.startsWith("/") && !next.startsWith("//") ? next : ""} />}
+        {!isRegister && <input type="hidden" name="next" value={next} />}
         {isRegister && <>
           <label className="field-label" htmlFor="displayName">Display name<input className="form-control" id="displayName" name="displayName" autoComplete="name" minLength={2} maxLength={80} required /></label>
           <label className="field-label" htmlFor="username">Username<input className="form-control" id="username" name="username" autoComplete="username" pattern="[a-z0-9_]{3,30}" minLength={3} maxLength={30} required /><span className="field-help">Lowercase letters, numbers, and underscores.</span></label>
